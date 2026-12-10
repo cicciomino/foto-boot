@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Photo Booth</title>
+<meta name="claude:search" content="Photo Booth clone that uses the device camera and shows a live 4x4 grid: the normal view plus 15 effects such as sepia, thermal camera, x-ray, comic, sketch, pop art, mirror, kaleidoscope, twirl and fisheye. Tap an effect to open it full screen and press the red shutter to take photos into a strip. Dark camera-style interface similar to Apple Photo Booth.">
+<style>
+:root{--bg:#e8e8ed;--fg:#1c1c1e;--bar:#d4d4da;--mut:#8e8e93;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#000;--fg:#f2f2f7;--bar:#1c1c1e}}
+:root[data-theme="dark"]{--bg:#000;--fg:#f2f2f7;--bar:#1c1c1e}
+html{height:100%;scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:16px/1.3 -apple-system,system-ui,"Helvetica Neue",sans-serif;overflow:hidden}
+[hidden]{display:none!important}
+button{font:inherit;color:inherit;border:0;background:var(--bar);border-radius:14px;padding:12px 18px;cursor:pointer}
+.screen{height:100%;display:flex;flex-direction:column}
+#start{align-items:center;justify-content:center;text-align:center;padding:24px;gap:14px}
+#start h1{margin:0;font-size:34px;letter-spacing:-.5px}
+#start p{margin:0;max-width:30ch;color:var(--mut)}
+#go{background:#e5251f;color:#fff;font-weight:600;font-size:18px;padding:14px 28px;border-radius:30px}
+#gridv{align-items:center;padding:8px;overflow:auto;gap:8px}
+#msg{margin:0;font-size:13px;color:var(--mut);text-align:center}
+#grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;width:min(100%,calc((100dvh - 70px)*var(--ar,1)))}
+.t{position:relative;border-radius:8px;overflow:hidden;background:#000;cursor:pointer}
+.t canvas{display:block;width:100%;height:auto}
+.t span{position:absolute;left:0;right:0;bottom:0;padding:12px 3px 3px;font-size:10px;text-align:center;color:#fff;background:linear-gradient(transparent,rgba(0,0,0,.75))}
+.stage{position:relative;flex:1;min-height:0;background:#000}
+#big{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#nm{position:absolute;top:10px;left:0;right:0;text-align:center;color:#fff;font-weight:600;text-shadow:0 1px 5px #000}
+#strip{position:absolute;left:0;right:0;bottom:8px;display:flex;gap:6px;padding:0 8px;overflow-x:auto}
+#strip img{height:64px;border-radius:6px;border:2px solid #fff;flex:none}
+#flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .35s}
+#flash.on{opacity:1;transition:none}
+.bar{display:flex;align-items:center;justify-content:space-around;padding:12px;background:var(--bar)}
+.bar button{background:transparent;font-size:15px}
+#shut{width:68px;height:68px;padding:0;border-radius:50%;background:#e5251f;border:4px solid var(--bar);box-shadow:0 0 0 3px var(--mut)}
+#shut:active{background:#a8130f}
+#vid{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+#ov{position:fixed;inset:0;z-index:9;background:rgba(0,0,0,.93);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:env(safe-area-inset-top,0px) 12px env(safe-area-inset-bottom,0px);text-align:center}
+#ov img{max-width:100%;max-height:70%;border-radius:8px}
+#ov p{margin:0;font-size:14px;color:#bbb}
+#ov button{background:#2c2c2e;color:#fff}
+</style>
+</head>
+<body>
+<video id="vid" playsinline muted autoplay></video>
+
+<div id="start" class="screen">
+  <h1>Photo Booth</h1>
+  <p>Normale più 15 effetti dal vivo con la fotocamera del tuo dispositivo.</p>
+  <button id="go">Attiva fotocamera</button>
+</div>
+
+<div id="gridv" class="screen" hidden>
+  <p id="msg"></p>
+  <div id="grid"></div>
+</div>
+
+<div id="one" class="screen" hidden>
+  <div class="stage">
+    <canvas id="big"></canvas>
+    <div id="nm"></div>
+    <div id="strip"></div>
+    <div id="flash"></div>
+  </div>
+  <div class="bar">
+    <button id="back">Effetti</button>
+    <button id="shut" aria-label="Scatta"></button>
+    <button id="flip">Inverti</button>
+  </div>
+</div>
+
+<div id="ov" hidden>
+  <img id="oi" alt="Foto scattata">
+  <p>Tieni premuto sulla foto per salvarla.</p>
+  <button id="cl">Chiudi</button>
+</div>
+
+<script>
+const $=s=>document.querySelector(s);
+const hy=Math.hypot,at=Math.atan2,cs=Math.cos,sn=Math.sin,sq=Math.sqrt,ab=Math.abs;
+let X,Y,R,G,B,Q,T=0,A=1,src,front=true,stream,mode="start",cur=0,pt,TW,TH,BW,BH,tiles=[],bx,bim,shots=[];
+const V=$("#vid"),big=$("#big"),grid=$("#grid");
+const lum=(r,g,b)=>r*.299+g*.587+b*.114;
+
+// tavolozza termica
+const ST=[[0,0,70],[110,0,170],[230,40,40],[255,200,0],[255,255,210]],TH_=[];
+for(let i=0;i<256;i++){const t=i/255*4,k=Math.min(3,t|0),f=t-k,a=ST[k],b=ST[k+1];TH_.push(a.map((v,n)=>v+(b[n]-v)*f))}
+// tavolozze Pop Art (4 riquadri x 3 livelli)
+const PP=[[[40,10,80],[235,60,150],[255,225,60]],[[10,40,70],[0,165,205],[255,240,210]],[[60,10,10],[230,70,40],[255,215,120]],[[10,55,35],[60,190,90],[250,245,130]]];
+
+// passaggio con bordi (Fumetto, Schizzo)
+function edge(S,O,W,H,f){
+  for(let y=0,i=0;y<H;y++)for(let x=0;x<W;x++,i+=4){
+    const l=x?i-4:i,r=x<W-1?i+4:i,u=y?i-W*4:i,d=y<H-1?i+W*4:i;
+    const e=ab(lum(S[r],S[r+1],S[r+2])-lum(S[l],S[l+1],S[l+2]))+ab(lum(S[d],S[d+1],S[d+2])-lum(S[u],S[u+1],S[u+2]));
+    f(S,O,i,e);O[i+3]=255;
+  }
+}
+const rad=f=>(x,y)=>{const s=f(hy(x,y));X=x*s;Y=y*s};
+
+const E=[
+ {n:"Normale"},
+ {n:"Seppia",c:(r,g,b)=>{R=r*.393+g*.769+b*.189;G=r*.349+g*.686+b*.168;B=r*.272+g*.534+b*.131}},
+ {n:"Bianco e nero",c:(r,g,b)=>{R=G=B=(lum(r,g,b)-128)*1.2+128}},
+ {n:"Termica",c:(r,g,b)=>{const t=TH_[lum(r,g,b)|0];R=t[0];G=t[1];B=t[2]}},
+ {n:"Raggi X",c:(r,g,b)=>{const v=255-lum(r,g,b);R=v*.55;G=v*.85;B=v*1.1}},
+ {n:"Fumetto",p:(S,O,W,H)=>edge(S,O,W,H,(S,O,i,e)=>{for(let k=0;k<3;k++)O[i+k]=e>45?0:(S[i+k]>>6)*85+40})},
+ {n:"Schizzo",p:(S,O,W,H)=>edge(S,O,W,H,(S,O,i,e)=>{O[i]=O[i+1]=O[i+2]=255-e*4})},
+ {n:"Pop Art",
+  m:(x,y)=>{const u=(x/A+1),v=(y+1);Q=(u|0)+2*(v|0);X=((u%1)*2-1)*A;Y=(v%1)*2-1},
+  c:(r,g,b)=>{const l=lum(r,g,b),p=PP[Q][l<85?0:l<170?1:2];R=p[0];G=p[1];B=p[2]}},
+ {n:"Specchio",m:(x,y)=>{X=-ab(x);Y=y}},
+ {n:"Tunnel di luce",m:(x,y)=>{const r=hy(x,y),a=at(y,x),q=((sq(r)*1.6-T*.4)%1+1)%1;X=q*cs(a);Y=q*sn(a)}},
+ {n:"Caleidoscopio",m:(x,y)=>{const r=hy(x,y)*.6,k=Math.PI/3;let a=((at(y,x)%k)+k)%k;a=ab(a-k/2)+T*.3;X=r*cs(a);Y=r*sn(a)}},
+ {n:"Allunga",m:(x,y)=>{X=x;Y=y*(1-.55*Math.exp(-x*x*2.5))}},
+ {n:"Comprimi",m:rad(r=>r<.9?1+1.1*(1-r*r/.81):1)},
+ {n:"Rigonfiamento",m:rad(r=>r<.9?1-.65*(1-r*r/.81):1)},
+ {n:"Vortice",m:(x,y)=>{const r=hy(x,y),a=at(y,x)+(r<1?3*(1-r)*(1-r):0);X=r*cs(a);Y=r*sn(a)}},
+ {n:"Occhio di pesce",m:rad(r=>.45+.55*r/1.7)}
+];
+
+function render(e,S,O,W,H){
+  if(e.p)return e.p(S,O,W,H);
+  A=W/H;
+  for(let y=0,i=0;y<H;y++)for(let x=0;x<W;x++,i+=4){
+    let j=i;
+    if(e.m){
+      e.m((x/W*2-1)*A,y/H*2-1);
+      const sx=((X/A+1)*W/2)|0,sy=((Y+1)*H/2)|0;
+      if(sx<0||sy<0||sx>=W||sy>=H){O[i]=O[i+1]=O[i+2]=0;O[i+3]=255;continue}
+      j=(sy*W+sx)*4;
+    }
+    let r=S[j],g=S[j+1],b=S[j+2];
+    if(e.c){e.c(r,g,b);r=R;g=G;b=B}
+    O[i]=r;O[i+1]=g;O[i+2]=b;O[i+3]=255;
+  }
+}
+
+// sorgente: fotocamera oppure demo
+const dm=document.createElement("canvas");dm.width=320;dm.height=240;
+const dx=dm.getContext("2d");
+function demo(){
+  const g=dx.createLinearGradient(0,0,320,240);g.addColorStop(0,"#2b6cb0");g.addColorStop(1,"#d53f8c");
+  dx.fillStyle=g;dx.fillRect(0,0,320,240);
+  for(let i=0;i<5;i++){dx.fillStyle="hsl("+(i*70+T*40)+",85%,60%)";dx.beginPath();dx.arc(160+90*cs(T+i*1.3),120+60*sn(T*1.3+i),26+i*4,0,7);dx.fill()}
+  dx.fillStyle="#fff";dx.font="bold 28px sans-serif";dx.textAlign="center";dx.fillText("DEMO",160,128);
+}
+const sc=document.createElement("canvas"),sx=sc.getContext("2d",{willReadFrequently:true});
+function grab(W,H){
+  if(sc.width!==W||sc.height!==H){sc.width=W;sc.height=H}
+  const s=src,w=s.videoWidth||s.width,h=s.videoHeight||s.height,k=Math.max(W/w,H/h),cw=W/k,ch=H/k;
+  sx.save();if(front){sx.translate(W,0);sx.scale(-1,1)}
+  sx.drawImage(s,(w-cw)/2,(h-ch)/2,cw,ch,0,0,W,H);sx.restore();
+  return sx.getImageData(0,0,W,H).data;
+}
+async function cam(){
+  try{
+    if(stream)stream.getTracks().forEach(t=>t.stop());
+    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:front?"user":"environment",width:{ideal:1280},height:{ideal:720}},audio:false});
+    V.srcObject=stream;await V.play();src=V;$("#msg").textContent="";
+  }catch(e){
+    src=dm;front=false;
+    $("#msg").textContent="Fotocamera non disponibile ("+(e.name||"errore")+"): modalità demo.";
+  }
+}
+
+// interfaccia
+function build(){
+  pt=innerHeight>innerWidth;
+  [TW,TH]=pt?[96,128]:[128,96];[BW,BH]=pt?[360,480]:[480,360];
+  grid.style.setProperty("--ar",TW/TH);grid.innerHTML="";
+  tiles=E.map((e,i)=>{
+    const d=document.createElement("div");d.className="t";
+    d.innerHTML="<canvas width=\""+TW+"\" height=\""+TH+"\"></canvas><span>"+e.n+"</span>";
+    d.onclick=()=>pick(i);grid.append(d);
+    const x=d.firstChild.getContext("2d");return{x,im:x.createImageData(TW,TH)};
+  });
+  big.width=BW;big.height=BH;bx=big.getContext("2d");bim=bx.createImageData(BW,BH);
+}
+function show(m){mode=m;$("#start").hidden=m!=="start";$("#gridv").hidden=m!=="grid";$("#one").hidden=m!=="one"}
+function pick(i){cur=i;$("#nm").textContent=E[i].n;show("one")}
+function paint(){$("#strip").innerHTML=shots.map((u,i)=>"<img src=\""+u+"\" data-i=\""+i+"\" alt=\"Foto "+(shots.length-i)+"\">").join("")}
+function shoot(){
+  const W=BW*2,H=BH*2,S=grab(W,H),o=new ImageData(W,H);
+  render(E[cur],S,o.data,W,H);
+  const c=document.createElement("canvas");c.width=W;c.height=H;c.getContext("2d").putImageData(o,0,0);
+  shots.unshift(c.toDataURL("image/jpeg",.9));shots.length=Math.min(shots.length,20);paint();
+  const f=$("#flash");f.classList.add("on");setTimeout(()=>f.classList.remove("on"),90);
+}
+
+$("#go").onclick=async()=>{await cam();build();show("grid")};
+$("#back").onclick=()=>show("grid");
+$("#shut").onclick=shoot;
+$("#flip").onclick=async()=>{front=!front;await cam()};
+$("#strip").onclick=e=>{const i=e.target.dataset.i;if(i!=null){$("#oi").src=shots[i];$("#ov").hidden=false}};
+$("#cl").onclick=()=>{$("#ov").hidden=true};
+addEventListener("resize",()=>{if(tiles.length&&(innerHeight>innerWidth)!==pt)build()});
+
+function loop(t){
+  T=t/1000;requestAnimationFrame(loop);
+  if(!src||mode==="start")return;
+  if(src===dm)demo();
+  if(mode==="grid"){
+    const S=grab(TW,TH);
+    for(let i=0;i<E.length;i++){const k=tiles[i];render(E[i],S,k.im.data,TW,TH);k.x.putImageData(k.im,0,0)}
+  }else{
+    const S=grab(BW,BH);render(E[cur],S,bim.data,BW,BH);bx.putImageData(bim,0,0);
+  }
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
