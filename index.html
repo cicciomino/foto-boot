@@ -1,0 +1,1021 @@
+
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>Photo Booth</title>
+
+<style>
+:root {
+  --bg:#000;
+  --fg:#f2f2f7;
+  --bar:#1c1c1e;
+  --mut:#8e8e93;
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px);
+  padding-bottom:env(safe-area-inset-bottom,0px);
+}
+
+* { box-sizing:border-box; }
+
+html,body {
+  margin:0;
+  width:100%;
+  height:100%;
+  overflow:hidden;
+  background:var(--bg);
+  color:var(--fg);
+  font-family:-apple-system,system-ui,sans-serif;
+}
+
+button {
+  font:inherit;
+  color:inherit;
+  border:0;
+  cursor:pointer;
+  touch-action:manipulation;
+}
+
+[hidden] { display:none!important; }
+
+.screen {
+  height:100%;
+  height:100dvh;
+  display:flex;
+  flex-direction:column;
+}
+
+/* START */
+
+#start {
+  align-items:center;
+  justify-content:center;
+  text-align:center;
+  padding:24px;
+  gap:14px;
+}
+
+#start h1 {
+  margin:0;
+  font-size:36px;
+  letter-spacing:-1px;
+}
+
+#start p {
+  margin:0;
+  max-width:30ch;
+  color:var(--mut);
+}
+
+#go {
+  background:#e5251f;
+  color:white;
+  font-weight:700;
+  font-size:17px;
+  padding:15px 28px;
+  border-radius:30px;
+}
+
+/* GRID */
+
+#gridv {
+  align-items:center;
+  padding:8px;
+  overflow:auto;
+  gap:8px;
+}
+
+#msg {
+  margin:0;
+  font-size:13px;
+  color:var(--mut);
+  text-align:center;
+}
+
+#grid {
+  display:grid;
+  grid-template-columns:repeat(4,1fr);
+  gap:6px;
+  width:min(100%,calc((100dvh - 70px)*var(--ar,1)));
+}
+
+.t {
+  position:relative;
+  border-radius:8px;
+  overflow:hidden;
+  background:#111;
+  cursor:pointer;
+  aspect-ratio:3/4;
+}
+
+.t canvas {
+  display:block;
+  width:100%;
+  height:100%;
+}
+
+.t span {
+  position:absolute;
+  left:0;
+  right:0;
+  bottom:0;
+  padding:12px 3px 4px;
+  font-size:10px;
+  text-align:center;
+  color:white;
+  background:linear-gradient(transparent,rgba(0,0,0,.8));
+}
+
+/* CAMERA */
+
+.stage {
+  position:relative;
+  flex:1;
+  min-height:0;
+  background:#000;
+}
+
+#big {
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  object-fit:cover;
+}
+
+#nm {
+  position:absolute;
+  top:12px;
+  left:0;
+  right:0;
+  text-align:center;
+  color:white;
+  font-weight:600;
+  text-shadow:0 1px 5px #000;
+  pointer-events:none;
+}
+
+#strip {
+  position:absolute;
+  left:0;
+  right:0;
+  bottom:8px;
+  display:flex;
+  gap:6px;
+  padding:0 8px;
+  overflow-x:auto;
+}
+
+#strip img {
+  height:64px;
+  border-radius:6px;
+  border:2px solid white;
+  flex:none;
+}
+
+.bar {
+  display:flex;
+  align-items:center;
+  justify-content:space-around;
+  padding:12px;
+  background:var(--bar);
+}
+
+.bar button {
+  background:transparent;
+  font-size:15px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  min-width:65px;
+}
+
+#shut {
+  width:68px;
+  height:68px;
+  padding:0;
+  border-radius:50%;
+  background:#e5251f;
+  border:4px solid var(--bar);
+  box-shadow:0 0 0 3px var(--mut);
+}
+
+#shut:active {
+  background:#a8130f;
+  transform:scale(.94);
+}
+
+#flip svg {
+  width:31px;
+  height:31px;
+}
+
+/* FLASH */
+
+#flash {
+  position:absolute;
+  inset:0;
+  background:white;
+  opacity:0;
+  pointer-events:none;
+}
+
+#flash.on {
+  opacity:1;
+}
+
+/* PHOTO PREVIEW */
+
+#ov {
+  position:fixed;
+  inset:0;
+  z-index:9;
+  background:rgba(0,0,0,.96);
+  color:white;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  gap:15px;
+  padding:env(safe-area-inset-top,0px) 15px env(safe-area-inset-bottom,0px);
+  text-align:center;
+}
+
+#oi {
+  max-width:100%;
+  max-height:68%;
+  object-fit:contain;
+  border-radius:10px;
+}
+
+#ov p {
+  margin:0;
+  font-size:15px;
+  color:#bbb;
+}
+
+#save {
+  background:#e5251f;
+  color:white;
+  font-weight:700;
+  font-size:17px;
+  padding:14px 45px;
+  border-radius:30px;
+}
+
+#cl {
+  background:#2c2c2e;
+  color:white;
+  padding:12px 30px;
+  border-radius:25px;
+}
+
+#vid {
+  position:absolute;
+  width:1px;
+  height:1px;
+  opacity:0;
+  pointer-events:none;
+}
+</style>
+</head>
+
+<body>
+
+<video id="vid" playsinline muted autoplay></video>
+
+<!-- START -->
+
+<div id="start" class="screen">
+  <h1>Photo Booth</h1>
+  <p>Normale più 15 effetti dal vivo con la fotocamera del tuo dispositivo.</p>
+  <button id="go">Attiva fotocamera</button>
+</div>
+
+<!-- EFFECT GRID -->
+
+<div id="gridv" class="screen" hidden>
+  <p id="msg"></p>
+  <div id="grid"></div>
+</div>
+
+<!-- CAMERA VIEW -->
+
+<div id="one" class="screen" hidden>
+
+  <div class="stage">
+    <canvas id="big"></canvas>
+    <div id="nm"></div>
+    <div id="strip"></div>
+    <div id="flash"></div>
+  </div>
+
+  <div class="bar">
+    <button id="back">Effetti</button>
+
+    <button id="shut" aria-label="Scatta"></button>
+
+    <!-- CAMERA FLIP ICON -->
+
+    <button id="flip" aria-label="Cambia fotocamera">
+      <svg viewBox="0 0 24 24"
+           fill="none"
+           stroke="currentColor"
+           stroke-width="1.8"
+           stroke-linecap="round"
+           stroke-linejoin="round">
+
+        <path d="M4 7h3l2-2h6l2 2h3a2 2 0 0 1 2 2v9H2V9a2 2 0 0 1 2-2z"/>
+        <circle cx="12" cy="13" r="4"/>
+        <path d="M10 12a2.5 2.5 0 0 1 4.5-1"/>
+        <path d="M15 9v2h-2"/>
+        <path d="M14 14a2.5 2.5 0 0 1-4.5 1"/>
+        <path d="M9 17v-2h2"/>
+
+      </svg>
+    </button>
+  </div>
+</div>
+
+<!-- CAPTURED PHOTO -->
+
+<div id="ov" hidden>
+  <img id="oi" alt="Foto scattata">
+  <p>La tua foto è pronta!</p>
+  <button id="save">Salva</button>
+  <button id="cl">Chiudi</button>
+</div>
+
+<script>
+"use strict";
+
+const $ = s => document.querySelector(s);
+
+const hy = Math.hypot;
+const at = Math.atan2;
+const cs = Math.cos;
+const sn = Math.sin;
+const sq = Math.sqrt;
+const ab = Math.abs;
+
+let X,Y,R,G,B,Q,T=0,A=1;
+let src,front=true,stream;
+let mode="start",cur=0;
+let TW,TH,BW,BH,tiles=[];
+let bx,bim;
+let shots=[];
+let lastFrame=0;
+let photoURL=null;
+
+const V=$("#vid");
+const big=$("#big");
+const grid=$("#grid");
+
+const lum=(r,g,b)=>r*.299+g*.587+b*.114;
+
+// THERMAL PALETTE
+
+const ST=[
+  [0,0,70],
+  [110,0,170],
+  [230,40,40],
+  [255,200,0],
+  [255,255,210]
+];
+
+const TH_=[];
+
+for(let i=0;i<256;i++){
+  const t=i/255*4;
+  const k=Math.min(3,t|0);
+  const f=t-k;
+  const a=ST[k],b=ST[k+1];
+
+  TH_.push(
+    a.map((v,n)=>v+(b[n]-v)*f)
+  );
+}
+
+// POP ART PALETTE
+
+const PP=[
+  [[40,10,80],[235,60,150],[255,225,60]],
+  [[10,40,70],[0,165,205],[255,240,210]],
+  [[60,10,10],[230,70,40],[255,215,120]],
+  [[10,55,35],[60,190,90],[250,245,130]]
+];
+
+// EDGE EFFECTS
+
+function edge(S,O,W,H,f){
+
+  for(let y=0,i=0;y<H;y++){
+    for(let x=0;x<W;x++,i+=4){
+
+      const l=x?i-4:i;
+      const r=x<W-1?i+4:i;
+      const u=y?i-W*4:i;
+      const d=y<H-1?i+W*4:i;
+
+      const e=
+        ab(lum(S[r],S[r+1],S[r+2])-lum(S[l],S[l+1],S[l+2]))+
+        ab(lum(S[d],S[d+1],S[d+2])-lum(S[u],S[u+1],S[u+2]));
+
+      f(S,O,i,e);
+      O[i+3]=255;
+    }
+  }
+}
+
+const rad=f=>(x,y)=>{
+  const s=f(hy(x,y));
+  X=x*s;
+  Y=y*s;
+};
+
+// EFFECTS
+
+const E=[
+
+ {n:"Normale"},
+
+ {n:"Seppia",c:(r,g,b)=>{
+   R=r*.393+g*.769+b*.189;
+   G=r*.349+g*.686+b*.168;
+   B=r*.272+g*.534+b*.131;
+ }},
+
+ {n:"Bianco e nero",c:(r,g,b)=>{
+   R=G=B=(lum(r,g,b)-128)*1.2+128;
+ }},
+
+ {n:"Termica",c:(r,g,b)=>{
+   const t=TH_[lum(r,g,b)|0];
+   R=t[0];G=t[1];B=t[2];
+ }},
+
+ {n:"Raggi X",c:(r,g,b)=>{
+   const v=255-lum(r,g,b);
+   R=v*.55;
+   G=v*.85;
+   B=v*1.1;
+ }},
+
+ {n:"Fumetto",p:(S,O,W,H)=>
+   edge(S,O,W,H,(S,O,i,e)=>{
+     for(let k=0;k<3;k++){
+       O[i+k]=e>45?0:(S[i+k]>>6)*85+40;
+     }
+   })
+ },
+
+ {n:"Schizzo",p:(S,O,W,H)=>
+   edge(S,O,W,H,(S,O,i,e)=>{
+     O[i]=O[i+1]=O[i+2]=255-e*4;
+   })
+ },
+
+ {n:"Pop Art",
+
+  m:(x,y)=>{
+    const u=x/A+1;
+    const v=y+1;
+
+    Q=(u|0)+2*(v|0);
+
+    X=((u%1)*2-1)*A;
+    Y=(v%1)*2-1;
+  },
+
+  c:(r,g,b)=>{
+    const l=lum(r,g,b);
+    const p=PP[Q][l<85?0:l<170?1:2];
+
+    R=p[0];G=p[1];B=p[2];
+  }
+ },
+
+ {n:"Specchio",m:(x,y)=>{
+   X=-ab(x);
+   Y=y;
+ }},
+
+ {n:"Tunnel di luce",m:(x,y)=>{
+   const r=hy(x,y);
+   const a=at(y,x);
+   const q=((sq(r)*1.6-T*.4)%1+1)%1;
+
+   X=q*cs(a);
+   Y=q*sn(a);
+ }},
+
+ {n:"Caleidoscopio",m:(x,y)=>{
+   const r=hy(x,y)*.6;
+   const k=Math.PI/3;
+
+   let a=((at(y,x)%k)+k)%k;
+   a=ab(a-k/2)+T*.3;
+
+   X=r*cs(a);
+   Y=r*sn(a);
+ }},
+
+ {n:"Allunga",m:(x,y)=>{
+   X=x;
+   Y=y*(1-.55*Math.exp(-x*x*2.5));
+ }},
+
+ {n:"Comprimi",m:rad(r=>
+   r<.9?1+1.1*(1-r*r/.81):1
+ )},
+
+ {n:"Rigonfiamento",m:rad(r=>
+   r<.9?1-.65*(1-r*r/.81):1
+ )},
+
+ {n:"Vortice",m:(x,y)=>{
+   const r=hy(x,y);
+   const a=at(y,x)+(r<1?3*(1-r)*(1-r):0);
+
+   X=r*cs(a);
+   Y=r*sn(a);
+ }},
+
+ {n:"Occhio di pesce",m:rad(r=>
+   .45+.55*r/1.7
+ )}
+
+];
+
+// RENDER ENGINE
+
+function render(e,S,O,W,H){
+
+  if(e.p){
+    e.p(S,O,W,H);
+    return;
+  }
+
+  A=W/H;
+
+  for(let y=0,i=0;y<H;y++){
+
+    for(let x=0;x<W;x++,i+=4){
+
+      let j=i;
+
+      if(e.m){
+
+        e.m(
+          (x/W*2-1)*A,
+          y/H*2-1
+        );
+
+        const sx=((X/A+1)*W/2)|0;
+        const sy=((Y+1)*H/2)|0;
+
+        if(sx<0||sy<0||sx>=W||sy>=H){
+
+          O[i]=O[i+1]=O[i+2]=0;
+          O[i+3]=255;
+
+          continue;
+        }
+
+        j=(sy*W+sx)*4;
+      }
+
+      let r=S[j];
+      let g=S[j+1];
+      let b=S[j+2];
+
+      if(e.c){
+        e.c(r,g,b);
+        r=R;g=G;b=B;
+      }
+
+      O[i]=r;
+      O[i+1]=g;
+      O[i+2]=b;
+      O[i+3]=255;
+    }
+  }
+}
+
+// DEMO MODE
+
+const dm=document.createElement("canvas");
+dm.width=320;
+dm.height=240;
+
+const dx=dm.getContext("2d");
+
+function demo(){
+
+  const g=dx.createLinearGradient(0,0,320,240);
+
+  g.addColorStop(0,"#2b6cb0");
+  g.addColorStop(1,"#d53f8c");
+
+  dx.fillStyle=g;
+  dx.fillRect(0,0,320,240);
+
+  for(let i=0;i<5;i++){
+
+    dx.fillStyle="hsl("+(i*70+T*40)+",85%,60%)";
+
+    dx.beginPath();
+
+    dx.arc(
+      160+90*cs(T+i*1.3),
+      120+60*sn(T*1.3+i),
+      26+i*4,
+      0,7
+    );
+
+    dx.fill();
+  }
+
+  dx.fillStyle="#fff";
+  dx.font="bold 28px sans-serif";
+  dx.textAlign="center";
+  dx.fillText("DEMO",160,128);
+}
+
+// SOURCE CANVAS
+
+const sc=document.createElement("canvas");
+
+const sx=sc.getContext("2d",{
+  willReadFrequently:true
+});
+
+// CAPTURE SOURCE
+
+function grab(W,H){
+
+  if(sc.width!==W||sc.height!==H){
+    sc.width=W;
+    sc.height=H;
+  }
+
+  const s=src;
+
+  const w=s.videoWidth||s.width;
+  const h=s.videoHeight||s.height;
+
+  const k=Math.max(W/w,H/h);
+
+  const cw=W/k;
+  const ch=H/k;
+
+  sx.save();
+
+  if(front){
+    sx.translate(W,0);
+    sx.scale(-1,1);
+  }
+
+  sx.drawImage(
+    s,
+    (w-cw)/2,
+    (h-ch)/2,
+    cw,
+    ch,
+    0,0,W,H
+  );
+
+  sx.restore();
+
+  return sx.getImageData(0,0,W,H).data;
+}
+
+// CAMERA
+
+async function cam(){
+
+  try{
+
+    if(stream){
+      stream.getTracks().forEach(t=>t.stop());
+    }
+
+    stream=await navigator.mediaDevices.getUserMedia({
+
+      video:{
+        facingMode:front?"user":"environment",
+        width:{ideal:1280},
+        height:{ideal:720}
+      },
+
+      audio:false
+    });
+
+    V.srcObject=stream;
+
+    await V.play();
+
+    src=V;
+
+    $("#msg").textContent="";
+
+  }catch(e){
+
+    src=dm;
+    front=false;
+
+    $("#msg").textContent=
+      "Fotocamera non disponibile ("+
+      (e.name||"errore")+
+      "): modalità demo.";
+  }
+}
+
+// INTERFACE
+
+function build(){
+
+  const pt=innerHeight>innerWidth;
+
+  [TW,TH]=pt?[64,80]:[80,64];
+
+  [BW,BH]=pt?[360,480]:[480,360];
+
+  grid.style.setProperty("--ar",TW/TH);
+
+  grid.innerHTML="";
+
+  tiles=E.map((e,i)=>{
+
+    const d=document.createElement("div");
+
+    d.className="t";
+
+    const c=document.createElement("canvas");
+
+    c.width=TW;
+    c.height=TH;
+
+    const label=document.createElement("span");
+
+    label.textContent=e.n;
+
+    d.append(c,label);
+
+    d.onclick=()=>pick(i);
+
+    grid.append(d);
+
+    const x=c.getContext("2d");
+
+    return {
+      x,
+      im:x.createImageData(TW,TH)
+    };
+  });
+
+  big.width=BW;
+  big.height=BH;
+
+  bx=big.getContext("2d");
+
+  bim=bx.createImageData(BW,BH);
+}
+
+function show(m){
+
+  mode=m;
+
+  $("#start").hidden=m!=="start";
+  $("#gridv").hidden=m!=="grid";
+  $("#one").hidden=m!=="one";
+}
+
+function pick(i){
+
+  cur=i;
+
+  $("#nm").textContent=E[i].n;
+
+  show("one");
+}
+
+// PHOTO STRIP
+
+function paint(){
+
+  $("#strip").innerHTML="";
+
+  shots.forEach((u,i)=>{
+
+    const img=document.createElement("img");
+
+    img.src=u;
+    img.alt="Foto "+(i+1);
+
+    img.dataset.i=i;
+
+    $("#strip").append(img);
+  });
+}
+
+// TAKE PHOTO
+
+function shoot(){
+
+  if(!src) return;
+
+  const W=BW*2;
+  const H=BH*2;
+
+  const S=grab(W,H);
+
+  const o=new ImageData(W,H);
+
+  render(E[cur],S,o.data,W,H);
+
+  const c=document.createElement("canvas");
+
+  c.width=W;
+  c.height=H;
+
+  c.getContext("2d").putImageData(o,0,0);
+
+  const url=c.toDataURL("image/jpeg",.92);
+
+  shots.unshift(url);
+
+  shots.length=Math.min(shots.length,20);
+
+  paint();
+
+  // IMMEDIATE PHOTO PREVIEW
+
+  photoURL=url;
+
+  $("#oi").src=url;
+
+  $("#ov").hidden=false;
+
+  // FLASH EFFECT
+
+  const f=$("#flash");
+
+  f.classList.add("on");
+
+  setTimeout(()=>{
+    f.classList.remove("on");
+  },100);
+}
+
+// SAVE PHOTO
+
+$("#save").onclick=()=>{
+
+  if(!photoURL) return;
+
+  const a=document.createElement("a");
+
+  a.href=photoURL;
+
+  a.download="PhotoBooth-"+Date.now()+".jpg";
+
+  document.body.appendChild(a);
+
+  a.click();
+
+  a.remove();
+};
+
+// CLOSE PREVIEW
+
+$("#cl").onclick=()=>{
+
+  $("#ov").hidden=true;
+};
+
+// BUTTONS
+
+$("#go").onclick=async()=>{
+
+  $("#go").disabled=true;
+
+  await cam();
+
+  build();
+
+  show("grid");
+
+  $("#go").disabled=false;
+};
+
+$("#back").onclick=()=>{
+
+  show("grid");
+};
+
+$("#shut").onclick=shoot;
+
+// SWITCH CAMERA
+
+$("#flip").onclick=async()=>{
+
+  front=!front;
+
+  await cam();
+};
+
+// PHOTO STRIP PREVIEW
+
+$("#strip").onclick=e=>{
+
+  const i=e.target.dataset.i;
+
+  if(i==null) return;
+
+  photoURL=shots[Number(i)];
+
+  $("#oi").src=photoURL;
+
+  $("#ov").hidden=false;
+};
+
+// RESIZE
+
+addEventListener("resize",()=>{
+
+  if(tiles.length){
+
+    const portrait=innerHeight>innerWidth;
+
+    if(portrait!==lastPortrait){
+
+      lastPortrait=portrait;
+
+      build();
+    }
+  }
+});
+
+let lastPortrait=innerHeight>innerWidth;
+
+// MAIN LOOP
+
+function loop(t){
+
+  requestAnimationFrame(loop);
+
+  // LIMIT TO ABOUT 24 FPS
+
+  if(t-lastFrame<41) return;
+
+  lastFrame=t;
+
+  T=t/1000;
+
+  if(!src||mode==="start") return;
+
+  if(src===dm) demo();
+
+  if(mode==="grid"){
+
+    const S=grab(TW,TH);
+
+    for(let i=0;i<E.length;i++){
+
+      const k=tiles[i];
+
+      render(E[i],S,k.im.data,TW,TH);
+
+      k.x.putImageData(k.im,0,0);
+    }
+
+  }else if(mode==="one"){
+
+    const S=grab(BW,BH);
+
+    render(E[cur],S,bim.data,BW,BH);
+
+    bx.putImageData(bim,0,0);
+  }
+}
+
+requestAnimationFrame(loop);
+
+// CLEAN UP CAMERA
+
+document.addEventListener("visibilitychange",()=>{
+
+  if(document.hidden&&stream){
+
+    stream.getTracks().forEach(t=>t.stop());
+
+    stream=null;
+  }
+});
+
+</script>
+</body>
+</html>
